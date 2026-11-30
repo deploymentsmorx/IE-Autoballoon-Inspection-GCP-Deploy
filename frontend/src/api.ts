@@ -384,10 +384,15 @@ export const api = {
     req<TabletRecord>(`/api/admin/tablets/${encodeURIComponent(deviceId)}/reject`, { method: "POST" }),
   removeTablet: (deviceId: string) =>
     req<{ ok: boolean }>(`/api/admin/tablets/${encodeURIComponent(deviceId)}`, { method: "DELETE" }),
-  uploadScannedReport: async (file: File, jobId?: string | null) => {
+  reportFormats: () =>
+    req<{ id: string; name: string; part_number: string; part_name: string; rows: ReportRow[]; fields: { key: string; label: string }[] }[]>(
+      "/api/report-formats",
+    ),
+  uploadScannedReport: async (file: File, jobId?: string | null, formatId = "") => {
     const fd = new FormData();
     fd.append("file", file);
     if (jobId) fd.append("job_id", jobId);
+    if (formatId) fd.append("format_id", formatId);
     return req<{
       job_id: string;
       created: boolean;
@@ -706,7 +711,7 @@ export const api = {
     withAuthQuery(`/api/jobs/${jobId}/report/excel${reportDownloadQuery(filter)}`),
   downloadTemplateReport: (
     jobId: string,
-    kind: "master" | "cmq",
+    kind: string,
     fmt: "pdf" | "excel",
     filter?: ReportDownloadFilter,
   ) => withAuthQuery(`/api/jobs/${jobId}/report/${kind}/${fmt}${reportDownloadQuery(filter)}`),
@@ -1014,6 +1019,8 @@ export type ScanSuggestion = {
   customer_name?: string;
   authorized_signatory?: string;
   rows?: ReportRow[];
+  master_fields?: Record<string, string>;
+  format_name?: string;
   extractor?: string;
   summary?: string;
 };

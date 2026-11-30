@@ -73,6 +73,7 @@ if not ADMIN_PORTAL_ONLY:
     app.include_router(app_settings.router)
     from app.api.routes import scans, tablets
     app.include_router(tablets.router)
+    app.include_router(scans.formats_router)
     app.include_router(scans.router)
 
 if STATIC.exists():

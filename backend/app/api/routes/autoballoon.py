@@ -2101,11 +2101,19 @@ def download_template_report(
 ):
     """Template inspection reports: IE Master Sheet (kind=master) or CMQ_LAB (kind=cmq), PDF or Excel."""
     from app.services.cmq_report import build_cmq_pdf, build_cmq_xlsx
+    from app.services.incoming_formats import FORMATS
+    from app.services.incoming_report import build_incoming_pdf, build_incoming_xlsx
 
     builders = {
         "master": ("IE_MasterSheet_Inspection_report", build_master_pdf, build_master_xlsx),
         "cmq": ("CMQ_LAB_report", build_cmq_pdf, build_cmq_xlsx),
     }
+    for key, spec in FORMATS.items():
+        builders[key] = (
+            spec["name"].replace(" ", "_"),
+            lambda payload, kind=key: build_incoming_pdf(payload, kind),
+            lambda payload, kind=key: build_incoming_xlsx(payload, kind),
+        )
     if kind not in builders:
         raise HTTPException(status_code=404, detail="Unknown report template")
     if fmt not in ("pdf", "excel"):
@@ -2232,6 +2240,12 @@ _EXPORT_KINDS = {
     "master-excel": "xlsx",
     "cmq-pdf": "pdf",
     "cmq-excel": "xlsx",
+    "inc935738-pdf": "pdf",
+    "inc935738-excel": "xlsx",
+    "inc520-pdf": "pdf",
+    "inc520-excel": "xlsx",
+    "inc710639-pdf": "pdf",
+    "inc710639-excel": "xlsx",
 }
 
 

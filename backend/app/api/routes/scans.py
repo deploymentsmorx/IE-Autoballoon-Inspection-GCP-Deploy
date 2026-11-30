@@ -9,7 +9,8 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.api.dependencies import require_perm
-from app.services.scan_report import apply_suggestion_to_meta, extract_inspection_report
+from app.services.incoming_formats import FORMATS, INCOMING_FIELDS
+from app.services.scan_report import apply_suggestion_to_meta, extract_incoming_report, extract_inspection_report, template_rows
 
 router = APIRouter(prefix="/api/jobs", tags=["scans"])
 
@@ -27,10 +28,29 @@ def _store_scan(upload_name: str, raw_path: Path, dest_pdf: Path) -> None:
     raise HTTPException(status_code=400, detail="Upload a PDF or image scan (png, jpg, tif, webp, bmp)")
 
 
+formats_router = APIRouter(prefix="/api/report-formats", tags=["formats"])
+
+
+@formats_router.get("")
+def list_report_formats(_: dict = Depends(require_perm("read"))):
+    return [
+        {
+            "id": key,
+            "name": spec["name"],
+            "part_number": spec["part_number"],
+            "part_name": spec["part_name"],
+            "rows": template_rows(key),
+            "fields": [{"key": k, "label": label} for k, label, _ in INCOMING_FIELDS],
+        }
+        for key, spec in FORMATS.items()
+    ]
+
+
 @router.post("/scan-report")
 async def scan_report(
     file: UploadFile = File(...),
     job_id: str = Form(""),
+    format_id: str = Form(""),
     user: dict = Depends(require_perm("write")),
 ):
     """
@@ -97,7 +117,10 @@ async def scan_report(
     _store_scan(name, raw_path, pdf_path)
 
     try:
-        suggestion = extract_inspection_report(pdf_path)
+        if format_id.strip() in FORMATS:
+            suggestion = extract_incoming_report(pdf_path, format_id.strip())
+        else:
+            suggestion = extract_inspection_report(pdf_path)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Could not read the scan: {exc}") from exc
 
@@ -129,6 +152,10 @@ async def scan_report(
 
     meta["scan_suggestion"] = suggestion
     meta["scan_file"] = name
+    if isinstance(suggestion.get("master_fields"), dict):
+        current = dict(meta.get("master_fields") or {})
+        current.update({k: v for k, v in suggestion["master_fields"].items() if str(v or "").strip()})
+        meta["master_fields"] = current
     apply_suggestion_to_meta(meta, suggestion)
     _ensure_report_date(meta)
     _ensure_measure_columns(meta)

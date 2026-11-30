@@ -639,6 +639,160 @@ def _merge_row_lists(primary: list[dict[str, Any]], extra: list[dict[str, Any]])
     return [by_balloon[k] for k in sorted(by_balloon)]
 
 
+def template_rows(kind: str) -> list[dict[str, Any]]:
+    from app.services.incoming_formats import FORMATS
+
+    spec = FORMATS[kind]
+    rows = []
+    for i, item in enumerate(spec["rows"], start=1):
+        rows.append(
+            {
+                "sno": i,
+                "balloon": i,
+                "page": 1,
+                "reference": item["parameter"],
+                "nominal": item["specification"],
+                "tol_low": "",
+                "tol_high": item["tolerance"],
+                "instrument": item["tool"],
+                "unit": "mm",
+                "instr_id": "",
+                "measured": ["", "", "", "", ""],
+                "remarks": "",
+                "section": item["section"],
+            }
+        )
+    return rows
+
+
+def _vision_json(images: list[str], prompt: str) -> dict[str, Any]:
+    anthropic = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
+    openai = (os.environ.get("OPENAI_API_KEY") or "").strip()
+    if anthropic:
+        model = (os.environ.get("ANTHROPIC_MODEL") or "claude-sonnet-4-20250514").strip()
+        content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+        for image in images[:4]:
+            content.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": image},
+                }
+            )
+        from app.services.ai_fallback import _http_json
+
+        data = _http_json(
+            "https://api.anthropic.com/v1/messages",
+            {
+                "Content-Type": "application/json",
+                "x-api-key": anthropic,
+                "anthropic-version": "2023-06-01",
+            },
+            {"model": model, "max_tokens": 8000, "temperature": 0, "messages": [{"role": "user", "content": content}]},
+        )
+        text = "".join(p.get("text", "") for p in (data.get("content") or []) if p.get("type") == "text")
+    elif openai:
+        model = (os.environ.get("OPENAI_MODEL") or "gpt-4o-mini").strip()
+        content = [{"type": "text", "text": prompt}]
+        for image in images[:4]:
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}})
+        from app.services.ai_fallback import _http_json
+
+        data = _http_json(
+            "https://api.openai.com/v1/chat/completions",
+            {"Content-Type": "application/json", "Authorization": f"Bearer {openai}"},
+            {
+                "model": model,
+                "temperature": 0,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "user", "content": content}],
+            },
+        )
+        text = data["choices"][0]["message"]["content"]
+    else:
+        raise RuntimeError("Set ANTHROPIC_API_KEY or OPENAI_API_KEY to read pen-filled sheets")
+    match = re.search(r"\{[\s\S]*\}", text or "")
+    parsed = json.loads(match.group(0) if match else text)
+    if not isinstance(parsed, dict):
+        raise RuntimeError("The reader did not return JSON")
+    return parsed
+
+
+def extract_incoming_report(pdf_path: Path, kind: str) -> dict[str, Any]:
+    """Read pen-filled cells on a Metco incoming sheet into the selected format."""
+    from app.services.incoming_formats import FORMATS, INCOMING_FIELDS
+
+    spec = FORMATS[kind]
+    base = template_rows(kind)
+    catalog = [
+        {"sno": row["balloon"], "parameter": row["reference"], "specification": row["nominal"]}
+        for row in base
+    ]
+    images = page_jpegs(pdf_path, max_pages=4)
+    prompt = (
+        "This is a photographed INCOMING INSPECTION REPORT. It may be rotated. "
+        "Read every handwritten or stamped value. Do not skip a filled cell. "
+        "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
+        "customer_name, report_date, serial_number, sample_size, result, prepared_by, approved_by, rows. "
+        "rows is a list. Each row has sno (integer matching the sheet), observations (exactly 5 strings, "
+        "left to right, empty string if that sample cell is blank), remark. "
+        "Copy pen digits exactly, including decimals and OK/NOT OK. "
+        f"Format name: {spec['name']}. Expected rows:\n{json.dumps(catalog)}"
+    )
+    raw = _vision_json(images, prompt)
+    by_sno = {}
+    for row in raw.get("rows") or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            sno = int(row.get("sno") or row.get("balloon") or 0)
+        except (TypeError, ValueError):
+            continue
+        obs = row.get("observations") or row.get("measured") or []
+        if not isinstance(obs, list):
+            obs = [obs]
+        obs = [_clean(str(v), 40) for v in obs[:5]]
+        while len(obs) < 5:
+            obs.append("")
+        by_sno[sno] = {"observations": obs, "remark": _clean(str(row.get("remark") or row.get("remarks") or ""), 80)}
+    for row in base:
+        hit = by_sno.get(row["balloon"])
+        if not hit:
+            continue
+        row["measured"] = hit["observations"]
+        row["remarks"] = hit["remark"]
+    header = dict(_EMPTY_HEADER)
+    header["part_number"] = _clean(str(raw.get("part_number") or spec["part_number"]))
+    header["part_name"] = _clean(str(raw.get("part_name") or spec["part_name"]))
+    header["supplier_name"] = _clean(str(raw.get("supplier_name") or ""))
+    header["customer_name"] = _clean(str(raw.get("customer_name") or spec.get("customer") or ""))
+    header["report_date"] = _clean(str(raw.get("report_date") or ""))
+    header["serial_number"] = _clean(str(raw.get("serial_number") or ""))
+    fields = {
+        "inc_rev": _clean(str(raw.get("rev_no") or "")),
+        "inc_po_no": _clean(str(raw.get("po_no") or "")),
+        "inc_grn_no": _clean(str(raw.get("grn_no") or "")),
+        "inc_supplier": header["supplier_name"],
+        "inc_customer": header["customer_name"],
+        "inc_date": header["report_date"],
+        "inc_serial": header["serial_number"],
+        "inc_sample": _clean(str(raw.get("sample_size") or "")),
+        "inc_result": _clean(str(raw.get("result") or "")),
+        "inc_prepared_by": _clean(str(raw.get("prepared_by") or "")),
+        "inc_approved_by": _clean(str(raw.get("approved_by") or "")),
+    }
+    filled = sum(1 for row in base if any(str(v).strip() for v in row["measured"]))
+    return {
+        **header,
+        "rows": base,
+        "master_fields": fields,
+        "format_id": kind,
+        "format_name": spec["name"],
+        "incoming_fields": [key for key, _, _ in INCOMING_FIELDS],
+        "extractor": "vision",
+        "summary": f"Read {filled} filled row(s) into {spec['name']}. Review, then download PDF or Excel.",
+    }
+
+
 def extract_inspection_report(pdf_path: Path) -> dict[str, Any]:
     """Return a suggestion. Nothing here is the saved report until the operator saves it."""
     text, used_ocr = read_document_text(pdf_path)

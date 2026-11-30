@@ -1759,6 +1759,26 @@ const MASTER_FIELD_LABELS: [string, string][] = [
 ];
 
 /** CMQ_LAB report fields (stored alongside master fields with a cmq_ prefix). */
+const INCOMING_FORMATS: [string, string][] = [
+  ["inc935738", "935738 SUPPORT DOCK"],
+  ["inc520", "520-004-110 SPEAKER PLATE SCREEN BOX"],
+  ["inc710639", "71063917032 BODY ADAPTER RING"],
+];
+
+const INCOMING_FIELD_LABELS: [string, string][] = [
+  ["inc_rev", "Rev No."],
+  ["inc_po_no", "PO No."],
+  ["inc_grn_no", "GRN No."],
+  ["inc_supplier", "Supplier Name"],
+  ["inc_customer", "Customer Name"],
+  ["inc_date", "Date"],
+  ["inc_serial", "Serial No."],
+  ["inc_sample", "Sample size"],
+  ["inc_result", "Result"],
+  ["inc_prepared_by", "Prepared By"],
+  ["inc_approved_by", "Approved By"],
+];
+
 const CMQ_FIELD_LABELS: [string, string][] = [
   ["cmq_company", "Company"],
   ["cmq_doc_no", "Doc No"],
@@ -1981,6 +2001,7 @@ function ReportPanel({
           remarks: "",
         })),
   );
+  const [reportFormat, setReportFormat] = useState("");
   const [cols, setCols] = useState<MeasureCol[]>(() =>
     job.measure_columns?.length ? job.measure_columns : defaultMeasureCols(),
   );
@@ -2125,8 +2146,48 @@ function ReportPanel({
       } else if (reportDirty) {
         await api.saveReport(jobId, { ...payload(), rows: [] }, { localOnly: true, headersOnly: true });
       }
-      const res = await api.uploadScannedReport(file, jobId);
+      const res = await api.uploadScannedReport(file, jobId, reportFormat);
       const suggestion = res.suggestion;
+      if (suggestion?.master_fields) {
+        setMasterFields((current) => ({ ...current, ...suggestion.master_fields }));
+      }
+      if (reportFormat.startsWith("inc") && suggestion?.rows?.length) {
+        const nextCols: MeasureCol[] = [1, 2, 3, 4, 5].map((n) => ({ id: `obs${n}`, label: String(n), values: {} }));
+        const nextRows = suggestion.rows.map((src, index) => {
+          const measured = Array.isArray(src.measured) ? src.measured.map((v) => String(v || "")) : ["", "", "", "", ""];
+          while (measured.length < 5) measured.push("");
+          measured.forEach((value, i) => {
+            if (value.trim()) nextCols[i].values[String(src.balloon)] = value.trim();
+          });
+          return {
+            sno: index + 1,
+            balloon: src.balloon,
+            page: src.page || 1,
+            reference: src.reference || "",
+            nominal: src.nominal || "",
+            tol_low: src.tol_low || "",
+            tol_high: src.tol_high || "",
+            instrument: src.instrument || "",
+            unit: src.unit || "mm",
+            instr_id: src.instr_id || "",
+            measured,
+            remarks: src.remarks || "",
+          };
+        });
+        setCols(nextCols);
+        setRows(nextRows);
+        const header = (key: keyof ScanSuggestion, current: string) =>
+          blankIf(current, typeof suggestion?.[key] === "string" ? String(suggestion[key]) : "");
+        setPartNumber((v) => header("part_number", v));
+        setPartName((v) => header("part_name", v));
+        setSerialNumber((v) => header("serial_number", v));
+        setReportDate((v) => header("report_date", v) || nowReportDate());
+        setSupplierName((v) => header("supplier_name", v));
+        setCustomerName((v) => header("customer_name", v));
+        markRowsDirty();
+        setMsg(res.message || suggestion.summary || "Filled the selected format from the scan.");
+        return;
+      }
       const merged = mergeScanIntoReport(rows, cols, job, suggestion);
       setRows(merged.rows);
       setCols(merged.cols);
@@ -2441,8 +2502,9 @@ function ReportPanel({
     }
   };
 
-  const downloadTemplate = async (kind: "master" | "cmq", fmt: "pdf" | "excel") => {
-    const name = kind === "master" ? "IE_MasterSheet_Inspection_report" : "CMQ_LAB_report";
+  const downloadTemplate = async (kind: string, fmt: "pdf" | "excel") => {
+    const named = INCOMING_FORMATS.find(([id]) => id === kind)?.[1];
+    const name = named || (kind === "master" ? "IE_MasterSheet_Inspection_report" : "CMQ_LAB_report");
     const fmtLabel = fmt === "pdf" ? "PDF" : "Excel";
     setBusy(true);
     setMsg(`Preparing ${name} ${fmtLabel} (${scopeLabel})…`);
@@ -2594,6 +2656,47 @@ function ReportPanel({
             if (file) void uploadFilledReport(file);
           }}
         >
+          <label className="balloon-no-field">
+            <span className="muted">Format</span>
+            <select
+              value={reportFormat}
+              onChange={(e) => {
+                const id = e.target.value;
+                setReportFormat(id);
+                if (!id) return;
+                void (async () => {
+                  let formats: Awaited<ReturnType<typeof api.reportFormats>>;
+                  try {
+                    formats = await api.reportFormats();
+                  } catch (err: any) {
+                    onError(err?.message || "Could not load this format");
+                    return;
+                  }
+                  const spec = formats.find((item) => item.id === id);
+                  if (!spec) return;
+                  const nextCols: MeasureCol[] = [1, 2, 3, 4, 5].map((n) => ({ id: `obs${n}`, label: String(n), values: {} }));
+                  setCols(nextCols);
+                  setRows(
+                    spec.rows.map((src) => ({
+                      ...src,
+                      measured: Array.isArray(src.measured) && src.measured.length ? src.measured.map(String) : ["", "", "", "", ""],
+                    })),
+                  );
+                  setPartNumber(spec.part_number || "");
+                  setPartName(spec.part_name || "");
+                  markRowsDirty();
+                  setMsg(`${spec.name} loaded. Attach the pen-filled sheet to fill the observation columns.`);
+                })();
+              }}
+            >
+              <option value="">Current inspection report</option>
+              {INCOMING_FORMATS.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             className="btn btn-gold"
             disabled={busy}
@@ -2602,7 +2705,11 @@ function ReportPanel({
             {busy ? "Reading scan…" : "Attach filled PDF / image"}
           </button>
           <div>
-            <strong>Print the ballooned Report PDF, fill Instrument and other empty cells, scan it, then attach here.</strong>
+            <strong>
+              {reportFormat
+                ? "Select the format, attach the pen-filled sheet, then download that format as PDF or Excel."
+                : "Print the ballooned Report PDF, fill Instrument and other empty cells, scan it, then attach here."}
+            </strong>
             <div className="muted">
               Matching balloon rows are filled automatically. Green = exact, yellow = in tolerance, red = out. Review, then Save report data.
             </div>
@@ -2665,6 +2772,17 @@ function ReportPanel({
                 Excel
               </button>
             </div>
+            {INCOMING_FORMATS.map(([id, name]) => (
+              <div className="row report-download-formats" key={id}>
+                <span className="muted report-download-label">{name}:</span>
+                <button className="btn btn-outline btn-sm" disabled={busy} onClick={() => void downloadTemplate(id, "pdf")}>
+                  PDF
+                </button>
+                <button className="btn btn-outline btn-sm" disabled={busy} onClick={() => void downloadTemplate(id, "excel")}>
+                  Excel
+                </button>
+              </div>
+            ))}
             <div className="row report-download-formats">
               <span className="muted report-download-label">CMQ_LAB_report:</span>
               <button className="btn btn-outline btn-sm" disabled={busy || !filteredRows.length} onClick={() => void downloadTemplate("cmq", "pdf")}>
@@ -2701,6 +2819,15 @@ function ReportPanel({
           <summary>IE Master Sheet fields (used only in IE_MasterSheet_Inspection_report)</summary>
           <div className="report-title-block">
             {MASTER_FIELD_LABELS.map(([key, label]) => (
+              <TitleField key={key} label={label} value={masterFields[key] || ""} onChange={setMasterField(key)} />
+            ))}
+          </div>
+        </details>
+
+        <details className="report-master-fields mb">
+          <summary>Incoming inspection fields (935738, 520-004-110, 71063917032)</summary>
+          <div className="report-title-block">
+            {INCOMING_FIELD_LABELS.map(([key, label]) => (
               <TitleField key={key} label={label} value={masterFields[key] || ""} onChange={setMasterField(key)} />
             ))}
           </div>
