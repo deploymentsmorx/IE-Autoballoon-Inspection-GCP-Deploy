@@ -1761,7 +1761,7 @@ const MASTER_FIELD_LABELS: [string, string][] = [
 /** CMQ_LAB report fields (stored alongside master fields with a cmq_ prefix). */
 const INCOMING_FORMATS: [string, string][] = [
   ["inc935738", "935738 SUPPORT DOCK"],
-  ["inc520", "520-004-110 SPEAKER PLATE SCREEN BOX"],
+  ["inc520", "520-004-110 SPREADER PLATES SCREEN BOX"],
   ["inc710639", "71063917032 BODY ADAPTER RING"],
 ];
 

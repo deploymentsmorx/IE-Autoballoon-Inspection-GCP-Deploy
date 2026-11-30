@@ -5,7 +5,12 @@ from __future__ import annotations
 from app.services.incoming_formats import FORMATS
 from app.services.master_report import GridCell, SheetGrid, render_pdf, render_xlsx
 
-OBS = 5
+def _obs_count(kind: str) -> int:
+    spec = FORMATS[kind]
+    groups = spec.get("obs_groups") or []
+    if groups:
+        return sum(amount for _, amount in groups)
+    return 5
 ROWS_PER_SHEET = 16
 
 
@@ -28,13 +33,14 @@ def _lines(payload: dict, kind: str) -> list[dict]:
         if str(src.get("reference") or "").strip() != item["parameter"]:
             src = {}
         measured = [str(v or "") for v in (src.get("measured") or [])]
-        while len(measured) < OBS:
+        obs_count = _obs_count(kind)
+        while len(measured) < obs_count:
             measured.append("")
         lines.append(
             {
                 **item,
                 "sno": i,
-                "observations": measured[:OBS],
+                "observations": measured[:obs_count],
                 "remark": str(src.get("remarks") or ""),
                 "specification": str(src.get("nominal") or item["specification"]),
                 "tolerance": str(src.get("tol_high") or item["tolerance"]),
@@ -48,8 +54,9 @@ def _lines(payload: dict, kind: str) -> list[dict]:
 def _grid(payload: dict, kind: str, chunk: list[dict], sheet_no: int, sheet_count: int) -> SheetGrid:
     spec = FORMATS[kind]
     mf = _mf(payload)
-    last = 4 + OBS + 1
-    weights = [28, 120, 70, 48, 55] + [42] * OBS + [55]
+    obs_count = _obs_count(kind)
+    last = 4 + obs_count + 1
+    weights = [28, 120, 70, 48, 55] + [36] * obs_count + [55]
     cells: list[GridCell] = []
     heights: list[float] = []
 
@@ -78,7 +85,12 @@ def _grid(payload: dict, kind: str, chunk: list[dict], sheet_no: int, sheet_coun
         add(r, 7, last, right_v, "value")
         r += 1
     heights.append(28)
-    heads = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring Tool", *[str(i) for i in range(1, OBS + 1)], "Remark"]
+    groups = spec.get("obs_groups") or []
+    if groups:
+        obs_heads = [f"{name[:1]}{i}" for name, amount in groups for i in range(1, amount + 1)]
+    else:
+        obs_heads = [str(i) for i in range(1, obs_count + 1)]
+    heads = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring Tool", *obs_heads, "Remark"]
     for c, text in enumerate(heads):
         add(r, c, c, text, "head")
     r += 1
