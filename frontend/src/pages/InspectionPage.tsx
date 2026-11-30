@@ -2138,6 +2138,10 @@ function ReportPanel({
 
   const uploadFilledReport = async (file: File | null) => {
     if (!file) return;
+    if (reportFormat.startsWith("inc")) {
+      setMsg("Pen reading for this format is in Quality Inspection. Fill the cells here, then download PDF or Excel.");
+      return;
+    }
     setBusy(true);
     setMsg("Reading uploaded inspection report (PDF / image)…");
     try {
@@ -2146,7 +2150,7 @@ function ReportPanel({
       } else if (reportDirty) {
         await api.saveReport(jobId, { ...payload(), rows: [] }, { localOnly: true, headersOnly: true });
       }
-      const res = await api.uploadScannedReport(file, jobId, reportFormat);
+      const res = await api.uploadScannedReport(file, jobId, "");
       const suggestion = res.suggestion;
       if (suggestion?.master_fields) {
         setMasterFields((current) => ({ ...current, ...suggestion.master_fields }));
@@ -2685,7 +2689,7 @@ function ReportPanel({
                   setPartNumber(spec.part_number || "");
                   setPartName(spec.part_name || "");
                   markRowsDirty();
-                  setMsg(`${spec.name} loaded. Attach the pen-filled sheet to fill the observation columns.`);
+                  setMsg(`${spec.name} loaded. Fill the cells, then download PDF or Excel.`);
                 })();
               }}
             >
@@ -2699,7 +2703,7 @@ function ReportPanel({
           </label>
           <button
             className="btn btn-gold"
-            disabled={busy}
+            disabled={busy || !!reportFormat}
             onClick={() => scanFileRef.current?.click()}
           >
             {busy ? "Reading scan…" : "Attach filled PDF / image"}
@@ -2707,7 +2711,7 @@ function ReportPanel({
           <div>
             <strong>
               {reportFormat
-                ? "Select the format, attach the pen-filled sheet, then download that format as PDF or Excel."
+                ? "This format is filled on the sheet, then downloaded as PDF or Excel. Pen reading is in Quality Inspection."
                 : "Print the ballooned Report PDF, fill Instrument and other empty cells, scan it, then attach here."}
             </strong>
             <div className="muted">
