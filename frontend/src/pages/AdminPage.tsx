@@ -189,9 +189,14 @@ export default function AdminPage() {
                 : "Fill one form to provision organization, license, device, and engineer. Records save in the Inspection database and appear in the lists below."}
             </p>
           </div>
-          <button className="btn btn-outline btn-sm" onClick={logout}>
-            Log out
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-ghost btn-sm" onClick={() => nav("/change-password")}>
+              Change password
+            </button>
+            <button className="btn btn-outline btn-sm" onClick={logout}>
+              Log out
+            </button>
+          </div>
         </div>
 
         {err && <div className="error mb">{err}</div>}
@@ -813,6 +818,32 @@ function AccessRow({ eng, onSaved }: { eng: Engineer; onSaved: () => Promise<voi
           }}
         >
           Grant full
+        </button>
+        <button
+          className="btn btn-outline btn-sm"
+          onClick={async () => {
+            const next = prompt(`Set a new temporary password for ${eng.username}`);
+            if (next == null) return;
+            const tablet = (eng.email || "").toLowerCase().endsWith("@tablet.local");
+            const min = tablet ? 4 : 8;
+            if (next.trim().length < min) {
+              alert(`Password must be at least ${min} characters`);
+              return;
+            }
+            try {
+              await api.resetEngineerPassword(eng.id, next.trim());
+              alert(
+                tablet
+                  ? `Password reset for ${eng.username}. Give them the new password.`
+                  : `Password reset for ${eng.username}. They must change it on next login.`,
+              );
+              await onSaved();
+            } catch (ex: unknown) {
+              alert(ex instanceof Error ? ex.message : "Could not reset password");
+            }
+          }}
+        >
+          Reset password
         </button>
         <button
           className="btn btn-ghost btn-sm"

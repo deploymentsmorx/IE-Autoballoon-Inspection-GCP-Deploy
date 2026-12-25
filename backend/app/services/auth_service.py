@@ -16,4 +16,6 @@ create_tablet_login = _store.create_tablet_login
 update_access = _store.update_access
 grant_full = _store.grant_full
 change_password = _store.change_password
+set_password = _store.set_password
+admin_reset_password = _store.admin_reset_password
 delete_engineer = _store.delete_engineer

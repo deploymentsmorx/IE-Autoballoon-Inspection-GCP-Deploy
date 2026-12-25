@@ -17,7 +17,12 @@ load_dotenv(ROOT / ".env")
 
 AWS_ACCESS_KEY_ID = (os.getenv("AWS_ACCESS_KEY_ID") or "").strip()
 AWS_SECRET_ACCESS_KEY = (os.getenv("AWS_SECRET_ACCESS_KEY") or "").strip()
-AWS_S3_BUCKET = (os.getenv("AWS_S3_BUCKET") or "autoballoon-storage-smorx-prod").strip()
+_raw_s3_bucket = os.getenv("AWS_S3_BUCKET")
+AWS_S3_BUCKET = (
+    _raw_s3_bucket.strip()
+    if _raw_s3_bucket is not None
+    else "autoballoon-storage-smorx-prod"
+)
 AWS_REGION = (os.getenv("AWS_REGION") or "us-east-1").strip()
 # Empty prefix = store at bucket root: s3://autoballoon-storage-smorx-prod/{user}/{job}/...
 S3_PREFIX = (os.getenv("AWS_S3_PREFIX") or "").strip().strip("/")

@@ -123,6 +123,70 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
             )
 
 
+def verify_forgot_password(
+    *,
+    user: dict,
+    license_key: str,
+    install_password: str,
+    product_code: str = "autoballoon",
+    device_id: str | None = None,
+    hostname: str | None = None,
+) -> None:
+    """Confirm a forgotten-password reset with license + install password, and device on EXE."""
+    product_code = _normalize_product(product_code)
+    license_key = (license_key or "").strip()
+    if not license_key:
+        raise HTTPException(status_code=400, detail="License key is required")
+    if user.get("role") == "super_admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Super Admin password is changed after sign-in, or reset from the server.",
+        )
+    if str(user.get("email") or "").lower().endswith("@tablet.local"):
+        raise HTTPException(
+            status_code=403,
+            detail="Tablet passwords are reset by Super Admin.",
+        )
+    if not user.get("active"):
+        raise HTTPException(status_code=403, detail="Account inactive — ask super admin")
+
+    customer_id = user.get("customer_id")
+    if not customer_id:
+        raise HTTPException(status_code=403, detail="Account is not linked to a customer license")
+
+    if not _pg():
+        db = license_json.local_store.load()
+        customer = next((c for c in db.get("customers", []) if c.get("customer_id") == customer_id), None)
+        if customer is None or customer.get("status") != "Active":
+            raise HTTPException(status_code=403, detail="Customer license is inactive")
+        if (customer.get("license_key") or "").strip() != license_key:
+            raise HTTPException(status_code=403, detail="License key does not match this account")
+        cust_product = customer.get("product_code") or "autoballoon"
+        if cust_product != product_code:
+            raise HTTPException(status_code=403, detail="This license is not for this product")
+        hashed = customer.get("install_password_hash")
+        if hashed and (not install_password or not verify_password(install_password, hashed)):
+            raise HTTPException(status_code=403, detail="Invalid install password")
+        if device_id:
+            license_json.verify_device_for_login(customer_id, device_id, hostname or "")
+        return
+
+    with dbmod.SessionLocal() as db:
+        customer = db.get(Customer, customer_id)
+        if customer is None or customer.status != "Active":
+            raise HTTPException(status_code=403, detail="Customer license is inactive")
+        if (customer.license_key or "").strip() != license_key:
+            raise HTTPException(status_code=403, detail="License key does not match this account")
+        cust_product = getattr(customer, "product_code", None) or "autoballoon"
+        if cust_product != product_code:
+            raise HTTPException(status_code=403, detail="This license is not for this product")
+        if customer.install_password_hash:
+            if not install_password or not verify_password(install_password, customer.install_password_hash):
+                raise HTTPException(status_code=403, detail="Invalid install password")
+    if device_id:
+        verify_device_for_login(customer_id, device_id, hostname or "")
+
+
 def verify_user_product(user: dict, product_code: str, required_permission: str = "read") -> dict:
     """Confirm an active engineer license or this app's super-admin access."""
     product_code = _normalize_product(product_code)

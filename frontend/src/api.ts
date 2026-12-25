@@ -443,6 +443,27 @@ export const api = {
     req<{ ok: boolean }>("/api/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ current_password, new_password })}),
+  forgotPassword: (body: {
+    username: string;
+    new_password: string;
+    license_key: string;
+    install_password: string;
+    device_id?: string;
+    hostname?: string;
+    product_code?: string;
+  }) =>
+    req<{ ok: boolean; username?: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({
+        product_code: COSTSHEET_ADMIN_PORTAL ? "costsheet" : "autoballoon",
+        ...body,
+      }),
+    }),
+  resetEngineerPassword: (userId: string, new_password: string) =>
+    req<{ ok: boolean; username?: string; must_change_password?: boolean }>(
+      `/api/admin/engineers/${encodeURIComponent(userId)}/reset-password`,
+      { method: "POST", body: JSON.stringify({ new_password }) },
+    ),
   me: () => req<User>("/api/auth/me"),
   health: () => req<{ ok: boolean; db?: string; service?: string; db_error?: string }>("/api/health"),
   listCustomers: () => req<Customer[]>("/api/admin/customers"),

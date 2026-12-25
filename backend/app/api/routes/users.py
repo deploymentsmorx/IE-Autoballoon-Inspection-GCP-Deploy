@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.dependencies import require_admin
 from app.core.config import settings
-from app.schemas import AccessUpdate, EngineerCreate, OrgCreate
+from app.schemas import AccessUpdate, AdminResetPasswordRequest, EngineerCreate, OrgCreate
 from app.services import auth_service, customer_service
 
 router = APIRouter(prefix="/api/admin", tags=["users"])
@@ -55,6 +55,15 @@ def add_engineer(body: EngineerCreate, _: dict = Depends(require_admin)):
 @router.delete("/engineers/{user_id}")
 def delete_engineer(user_id: str, _: dict = Depends(require_admin)):
     return auth_service.delete_engineer(user_id)
+
+
+@router.post("/engineers/{user_id}/reset-password")
+def reset_engineer_password(
+    user_id: str,
+    body: AdminResetPasswordRequest,
+    _: dict = Depends(require_admin),
+):
+    return auth_service.admin_reset_password(user_id, body.new_password)
 
 
 @router.put("/access")

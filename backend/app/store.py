@@ -316,14 +316,30 @@ def grant_full(user_id: str) -> dict:
     return update_access(user_id, True, True, True, True)
 
 
+def _password_min_length(user: dict) -> int:
+    email = str(user.get("email") or "").lower()
+    return 4 if email.endswith("@tablet.local") else 8
+
+
 def change_password(user_id: str, current_password: str, new_password: str) -> dict:
     user = get_user(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if not verify_password(current_password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
-    if len(new_password) < 8:
-        raise HTTPException(status_code=400, detail="New password must be at least 8 characters")
+    return set_password(user_id, new_password, must_change=False)
+
+
+def set_password(user_id: str, new_password: str, *, must_change: bool) -> dict:
+    user = get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    min_len = _password_min_length(user)
+    if len(new_password or "") < min_len:
+        raise HTTPException(
+            status_code=400,
+            detail=f"New password must be at least {min_len} characters",
+        )
 
     if dbmod.USE_POSTGRES and dbmod.SessionLocal is not None:
         with dbmod.SessionLocal() as db:
@@ -331,18 +347,31 @@ def change_password(user_id: str, current_password: str, new_password: str) -> d
             if row is None:
                 raise HTTPException(status_code=404, detail="User not found")
             row.password_hash = hash_password(new_password)
-            row.must_change_password = False
+            row.must_change_password = must_change
             db.commit()
-        return {"ok": True}
+        return {"ok": True, "user_id": user_id, "must_change_password": must_change}
 
     db = local_store.load()
     u = next((x for x in db["users"] if x["id"] == user_id), None)
     if not u:
         raise HTTPException(status_code=404, detail="User not found")
     u["password_hash"] = hash_password(new_password)
-    u["must_change_password"] = False
+    u["must_change_password"] = must_change
     local_store.save(db)
-    return {"ok": True}
+    return {"ok": True, "user_id": user_id, "must_change_password": must_change}
+
+
+def admin_reset_password(user_id: str, new_password: str) -> dict:
+    user = get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.get("role") == "super_admin":
+        raise HTTPException(status_code=400, detail="Reset Super Admin from Change password after sign-in")
+    tablet = str(user.get("email") or "").lower().endswith("@tablet.local")
+    result = set_password(user_id, new_password, must_change=not tablet)
+    result["username"] = user.get("username")
+    result["email"] = user.get("email")
+    return result
 
 
 def delete_engineer(user_id: str) -> dict:

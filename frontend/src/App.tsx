@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./auth";
 import LoginPage from "./pages/LoginPage";
 import ActivatePage from "./pages/ActivatePage";
 import ChangePasswordPage from "./pages/ChangePasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import AdminPage from "./pages/AdminPage";
 import InspectionPage from "./pages/InspectionPage";
 import TabletPage from "./pages/TabletPage";
@@ -171,6 +172,7 @@ export default function App() {
             <Routes>
               <Route path="/activate" element={COSTSHEET_ADMIN_PORTAL ? <Navigate to="/login" replace /> : <ActivatePage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/reset-password" element={COSTSHEET_ADMIN_PORTAL ? <Navigate to="/login" replace /> : <ResetPasswordPage />} />
               <Route path="/tablet" element={COSTSHEET_ADMIN_PORTAL ? <Navigate to="/login" replace /> : <TabletPage />} />
               <Route path="/change-password" element={<ChangePasswordPage />} />
               <Route path="/access-denied" element={<AccessDeniedPage />} />

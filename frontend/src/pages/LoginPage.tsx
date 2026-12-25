@@ -138,6 +138,14 @@ export default function LoginPage() {
             {busy ? "Signing in…" : "Log in"}
           </button>
         </form>
+        {!COSTSHEET_ADMIN_PORTAL && (
+          <p className="muted mt" style={{ fontSize: "0.85rem" }}>
+            Forgot password?{" "}
+            <Link to="/reset-password" style={{ color: "var(--blue)" }}>
+              Reset password
+            </Link>
+          </p>
+        )}
         <p className="muted mt" style={{ fontSize: "0.8rem" }}>
           {COSTSHEET_ADMIN_PORTAL
             ? "Authorized super-admin access only."

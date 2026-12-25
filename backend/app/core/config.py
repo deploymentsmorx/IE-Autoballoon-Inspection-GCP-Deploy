@@ -50,7 +50,13 @@ class Settings:
     pwd_pepper: str = os.getenv("PWD_PEPPER", "smorx-pepper")
     aws_access_key_id: str = (os.getenv("AWS_ACCESS_KEY_ID") or "").strip()
     aws_secret_access_key: str = (os.getenv("AWS_SECRET_ACCESS_KEY") or "").strip()
-    aws_s3_bucket: str = (os.getenv("AWS_S3_BUCKET") or "autoballoon-storage-smorx-prod").strip()
+    # Empty AWS_S3_BUCKET means local disk (documented local-dev fallback).
+    # Unset still defaults to the production bucket for hosted deploys.
+    aws_s3_bucket: str = (
+        os.getenv("AWS_S3_BUCKET").strip()
+        if os.getenv("AWS_S3_BUCKET") is not None
+        else "autoballoon-storage-smorx-prod"
+    )
     aws_region: str = (os.getenv("AWS_REGION") or "us-east-1").strip()
     aws_s3_prefix: str = (os.getenv("AWS_S3_PREFIX") or "").strip().strip("/")
     # Optional override; default matches virtual-hosted–style bucket URL in us-east-1

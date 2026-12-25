@@ -1,7 +1,9 @@
 from .auth import (
     AccessUpdate,
+    AdminResetPasswordRequest,
     ChangePasswordRequest,
     EngineerCreate,
+    ForgotPasswordRequest,
     LicenseActivateRequest,
     LoginRequest,
     OrgCreate,
@@ -22,6 +24,8 @@ __all__ = [
     "EngineerCreate",
     "AccessUpdate",
     "ChangePasswordRequest",
+    "AdminResetPasswordRequest",
+    "ForgotPasswordRequest",
     "LicenseActivateRequest",
     "CustomerOut",
     "CustomerCreate",

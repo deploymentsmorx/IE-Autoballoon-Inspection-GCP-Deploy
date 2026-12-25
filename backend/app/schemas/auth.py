@@ -32,6 +32,20 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8)
 
 
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str = Field(min_length=4)
+
+
+class ForgotPasswordRequest(BaseModel):
+    username: str
+    new_password: str = Field(min_length=8)
+    license_key: str
+    install_password: str = ""
+    device_id: str | None = None
+    hostname: str | None = None
+    product_code: str = "autoballoon"
+
+
 class AccessUpdate(BaseModel):
     user_id: str
     active: bool = False

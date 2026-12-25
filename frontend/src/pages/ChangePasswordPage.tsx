@@ -27,9 +27,8 @@ export default function ChangePasswordPage() {
     return <Navigate to="/access-denied" replace />;
   }
 
-  if (!user.must_change_password) {
-    return <Navigate to={user.role === "super_admin" ? "/admin" : "/app"} replace />;
-  }
+  const forced = !!user.must_change_password;
+
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,11 +61,13 @@ export default function ChangePasswordPage() {
         </div>
         <h1>Change password</h1>
         <p className="muted">
-          Your administrator provided a temporary password. Set a new password before continuing.
+          {forced
+            ? "Your administrator provided a temporary password. Set a new password before continuing."
+            : "Enter your current password, then set a new password."}
         </p>
         <form onSubmit={onSubmit}>
           <div className="field">
-            <label>Current (temporary) password</label>
+            <label>{forced ? "Current (temporary) password" : "Current password"}</label>
             <input
               type={show ? "text" : "password"}
               value={current}

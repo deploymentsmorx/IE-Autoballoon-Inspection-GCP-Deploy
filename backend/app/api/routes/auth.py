@@ -9,6 +9,7 @@ from app.schemas import (
     AccessUpdate,
     ChangePasswordRequest,
     EngineerCreate,
+    ForgotPasswordRequest,
     LicenseActivateRequest,
     LoginRequest,
     OrgCreate,
@@ -81,6 +82,34 @@ def me(
 @router.post("/api/auth/change-password")
 def change_password(body: ChangePasswordRequest, user: dict = Depends(current_user)):
     return auth_service.change_password(user["id"], body.current_password, body.new_password)
+
+
+@router.post("/api/auth/forgot-password")
+def forgot_password(body: ForgotPasswordRequest):
+    """EXE / web reset when the engineer forgot the password. License + install password required."""
+    user = auth_service.find_user_by_login(body.username)
+    if not user:
+        raise HTTPException(status_code=401, detail="Could not reset password. Check the account, license, and install password.")
+    try:
+        license_service.verify_forgot_password(
+            user=user,
+            license_key=body.license_key,
+            install_password=body.install_password,
+            product_code=(
+                "costsheet" if settings.costsheet_admin_portal_only else (body.product_code or "autoballoon")
+            ),
+            device_id=body.device_id,
+            hostname=body.hostname,
+        )
+    except HTTPException as exc:
+        if exc.status_code in {401, 403, 404}:
+            raise HTTPException(
+                status_code=403,
+                detail=str(exc.detail) if isinstance(exc.detail, str) else "Could not reset password.",
+            ) from exc
+        raise
+    auth_service.set_password(user["id"], body.new_password, must_change=False)
+    return {"ok": True, "username": user.get("username")}
 
 
 @router.get("/api/auth/device-status")
