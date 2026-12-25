@@ -264,21 +264,21 @@ export default function AdminPage() {
               />
             </div>
             <div className="field">
-              <label>Device ID (copy exactly from customer's Activate screen)</label>
+              <label>Device ID (from the client PC or Activate screen)</label>
               <input
                 style={inputStyle}
                 value={deviceId}
                 onChange={(e) => setDeviceId(e.target.value)}
-                placeholder="DEV-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX — must include DEV- prefix"
+                placeholder="1972A379-DBBF-4D8F-8551-E434DF9D86EB or DEV-..."
               />
             </div>
             <div className="field">
-              <label>Host name (copy exactly from customer's Activate screen)</label>
+              <label>Host name (full name detected on the client PC)</label>
               <input
                 style={inputStyle}
                 value={hostname}
                 onChange={(e) => setHostname(e.target.value)}
-                placeholder="e.g. DESKTOP-8DDCU07"
+                placeholder="e.g. IngeniousEngineering"
               />
             </div>
             <div className="field">

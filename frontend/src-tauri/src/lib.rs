@@ -11,10 +11,16 @@ struct DeviceInfo {
 fn detect_hostname() -> String {
   #[cfg(windows)]
   {
-    if let Some(name) = windows_dns_hostname() {
-      if !name.trim().is_empty() {
-        return name;
+    let mut best = String::new();
+    for name_type in [3, 5, 1] {
+      if let Some(name) = windows_computer_name(name_type) {
+        if name.len() > best.len() {
+          best = name;
+        }
       }
+    }
+    if !best.is_empty() {
+      return best;
     }
   }
   std::env::var("COMPUTERNAME")
@@ -23,24 +29,28 @@ fn detect_hostname() -> String {
 }
 
 #[cfg(windows)]
-fn windows_dns_hostname() -> Option<String> {
-  const COMPUTER_NAME_DNS_HOSTNAME: i32 = 1;
+fn windows_computer_name(name_type: i32) -> Option<String> {
   #[link(name = "kernel32")]
   extern "system" {
     fn GetComputerNameExW(name_type: i32, buffer: *mut u16, size: *mut u32) -> i32;
   }
   unsafe {
     let mut size: u32 = 0;
-    GetComputerNameExW(COMPUTER_NAME_DNS_HOSTNAME, std::ptr::null_mut(), &mut size);
+    GetComputerNameExW(name_type, std::ptr::null_mut(), &mut size);
     if size == 0 {
       return None;
     }
     let mut buf = vec![0u16; size as usize];
-    if GetComputerNameExW(COMPUTER_NAME_DNS_HOSTNAME, buf.as_mut_ptr(), &mut size) == 0 {
+    if GetComputerNameExW(name_type, buf.as_mut_ptr(), &mut size) == 0 {
       return None;
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    Some(String::from_utf16_lossy(&buf[..len]).trim().to_string())
+    let name = String::from_utf16_lossy(&buf[..len]).trim().to_string();
+    if name.is_empty() {
+      None
+    } else {
+      Some(name)
+    }
   }
 }
 

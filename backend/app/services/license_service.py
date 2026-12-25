@@ -14,6 +14,7 @@ from app.core.security import create_token, verify_password
 from app.models import ApprovedDevice, Customer, Installation, User
 from app.services import auth_service, license_json
 from app.services.customer_service import _normalize_product
+from app.services.device_id import device_id_keys, device_ids_match, stored_device_id
 from app.services.hostname import fuller_hostname, hostnames_match
 
 
@@ -48,7 +49,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
     if not _pg():
         return license_json.device_status(device_id, product_code)
 
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     if not device_id:
         return {"activated": False}
 
@@ -60,7 +61,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
     with dbmod.SessionLocal() as db:
         inst = db.scalar(
             select(Installation).where(
-                Installation.device_id == device_id,
+                Installation.device_id.in_(device_id_keys(device_id)),
                 Installation.status == "Active",
             )
         )
@@ -76,7 +77,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
             approved = db.scalar(
                 select(ApprovedDevice).where(
                     ApprovedDevice.customer_id == customer.customer_id,
-                    ApprovedDevice.device_id == device_id,
+                    ApprovedDevice.device_id.in_(device_id_keys(device_id)),
                 )
             )
             if approved is None or approved.status != "Active":
@@ -102,7 +103,7 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
         license_json.verify_device_for_login(customer_id, device_id, hostname)
         return
 
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
 
     with dbmod.SessionLocal() as db:
@@ -117,7 +118,7 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
                 status_code=403,
                 detail="No active installation registered for this account — activate on this device first",
             )
-        if inst.device_id != device_id or not hostnames_match(inst.hostname, hostname):
+        if not device_ids_match(inst.device_id, device_id) or not hostnames_match(inst.hostname, hostname):
             raise HTTPException(
                 status_code=403,
                 detail="This device does not match the registered installation for this account",
@@ -262,7 +263,7 @@ def activate_installation(
 
     product_code = _normalize_product(product_code)
     license_key = license_key.strip()
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
     if not license_key or not device_id or not hostname:
         raise HTTPException(
@@ -313,7 +314,7 @@ def activate_installation(
             approved = db.scalar(
                 select(ApprovedDevice).where(
                     ApprovedDevice.customer_id == customer.customer_id,
-                    ApprovedDevice.device_id == device_id,
+                    ApprovedDevice.device_id.in_(device_id_keys(device_id)),
                 )
             )
             if approved is None:
@@ -330,7 +331,7 @@ def activate_installation(
             select(Installation).where(
                 Installation.customer_id == customer.customer_id,
                 Installation.status == "Active",
-                Installation.device_id != device_id,
+                Installation.device_id.notin_(device_id_keys(device_id)),
             )
         )
         if other is not None:
@@ -342,7 +343,7 @@ def activate_installation(
         inst = db.scalar(
             select(Installation).where(
                 Installation.customer_id == customer.customer_id,
-                Installation.device_id == device_id,
+                Installation.device_id.in_(device_id_keys(device_id)),
             )
         )
         now = datetime.now(timezone.utc)
@@ -369,7 +370,7 @@ def activate_installation(
             approved = db.scalar(
                 select(ApprovedDevice).where(
                     ApprovedDevice.customer_id == customer.customer_id,
-                    ApprovedDevice.device_id == device_id,
+                    ApprovedDevice.device_id.in_(device_id_keys(device_id)),
                 )
             )
             if approved is not None:

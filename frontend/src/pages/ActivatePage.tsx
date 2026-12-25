@@ -174,7 +174,7 @@ export default function ActivatePage() {
                 <input
                   value={deviceId}
                   onChange={(e) => setDeviceId(e.target.value)}
-                  placeholder="DEV-… (from SmorX admin)"
+                  placeholder="Device ID from this PC"
                   required
                 />
               </div>

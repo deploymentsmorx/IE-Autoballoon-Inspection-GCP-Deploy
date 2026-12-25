@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.core.security import create_token, hash_password, verify_password
 from app.services import local_store
+from app.services.device_id import device_ids_match, stored_device_id
 from app.services.hostname import fuller_hostname, hostnames_match
 
 VALID_PRODUCTS = frozenset({"autoballoon", "costsheet"})
@@ -191,21 +192,15 @@ def list_approved_devices(customer_id: str) -> list[dict]:
 
 
 def add_approved_device(customer_id: str, device_id: str, hostname: str) -> dict:
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
     if not device_id or not hostname:
         raise HTTPException(status_code=400, detail="device_id and hostname required")
-    if not device_id.startswith("DEV-"):
-        raise HTTPException(
-            status_code=400,
-            detail="device_id must start with 'DEV-' — copy it exactly from the "
-            "customer's Activate screen, don't type a raw machine GUID",
-        )
     db = local_store.load()
     if not any(c.get("customer_id") == customer_id for c in db["customers"]):
         raise HTTPException(status_code=404, detail="Customer not found")
     if any(
-        d.get("customer_id") == customer_id and d.get("device_id") == device_id
+        d.get("customer_id") == customer_id and device_ids_match(d.get("device_id"), device_id)
         for d in db["approved_devices"]
     ):
         raise HTTPException(status_code=400, detail="Device ID already registered for this customer")
@@ -264,7 +259,7 @@ def list_installations(customer_id: str | None = None) -> list[dict]:
 
 
 def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     if not device_id:
         return {"activated": False}
     try:
@@ -276,7 +271,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
         (
             i
             for i in db["installations"]
-            if i.get("device_id") == device_id and i.get("status") == "Active"
+            if device_ids_match(i.get("device_id"), device_id) and i.get("status") == "Active"
         ),
         None,
     )
@@ -293,7 +288,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
             (
                 d
                 for d in db["approved_devices"]
-                if d.get("customer_id") == customer["customer_id"] and d.get("device_id") == device_id
+                if d.get("customer_id") == customer["customer_id"] and device_ids_match(d.get("device_id"), device_id)
             ),
             None,
         )
@@ -311,7 +306,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
 
 
 def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> None:
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
     db = local_store.load()
     inst = next(
@@ -327,7 +322,7 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
             status_code=403,
             detail="No active installation registered for this account — activate on this device first",
         )
-    if inst.get("device_id") != device_id or not hostnames_match(inst.get("hostname"), hostname):
+    if not device_ids_match(inst.get("device_id"), device_id) or not hostnames_match(inst.get("hostname"), hostname):
         raise HTTPException(
             status_code=403,
             detail="This device does not match the registered installation for this account",
@@ -383,7 +378,7 @@ def activate_installation(
 
     product_code = _normalize_product(product_code)
     license_key = license_key.strip()
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
     if not license_key or not device_id or not hostname:
         raise HTTPException(
@@ -430,7 +425,7 @@ def activate_installation(
             (
                 d
                 for d in db["approved_devices"]
-                if d.get("customer_id") == customer["customer_id"] and d.get("device_id") == device_id
+                if d.get("customer_id") == customer["customer_id"] and device_ids_match(d.get("device_id"), device_id)
             ),
             None,
         )
@@ -446,7 +441,7 @@ def activate_installation(
             for i in db["installations"]
             if i.get("customer_id") == customer["customer_id"]
             and i.get("status") == "Active"
-            and i.get("device_id") != device_id
+            and not device_ids_match(i.get("device_id"), device_id)
         ),
         None,
     )
@@ -457,7 +452,7 @@ def activate_installation(
         (
             i
             for i in db["installations"]
-            if i.get("customer_id") == customer["customer_id"] and i.get("device_id") == device_id
+            if i.get("customer_id") == customer["customer_id"] and device_ids_match(i.get("device_id"), device_id)
         ),
         None,
     )
@@ -484,7 +479,7 @@ def activate_installation(
             (
                 d
                 for d in db["approved_devices"]
-                if d.get("customer_id") == customer["customer_id"] and d.get("device_id") == device_id
+                if d.get("customer_id") == customer["customer_id"] and device_ids_match(d.get("device_id"), device_id)
             ),
             None,
         )

@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.models import ApprovedDevice, Customer, Installation, Job, Organization, User
 from app.services import license_json
+from app.services.device_id import device_id_keys, stored_device_id
 
 VALID_PRODUCTS = frozenset({"autoballoon", "costsheet"})
 
@@ -309,16 +310,10 @@ def list_approved_devices(customer_id: str) -> list[dict]:
 def add_approved_device(customer_id: str, device_id: str, hostname: str) -> dict:
     if not _pg():
         return license_json.add_approved_device(customer_id, device_id, hostname)
-    device_id = device_id.strip().upper()
+    device_id = stored_device_id(device_id)
     hostname = hostname.strip()
     if not device_id or not hostname:
         raise HTTPException(status_code=400, detail="device_id and hostname required")
-    if not device_id.startswith("DEV-"):
-        raise HTTPException(
-            status_code=400,
-            detail="device_id must start with 'DEV-' — copy it exactly from the "
-            "customer's Activate screen, don't type a raw machine GUID",
-        )
 
     try:
         with dbmod.SessionLocal() as db:
@@ -327,7 +322,7 @@ def add_approved_device(customer_id: str, device_id: str, hostname: str) -> dict
             existing = db.scalar(
                 select(ApprovedDevice).where(
                     ApprovedDevice.customer_id == customer_id,
-                    ApprovedDevice.device_id == device_id,
+                    ApprovedDevice.device_id.in_(device_id_keys(device_id)),
                 )
             )
             if existing:

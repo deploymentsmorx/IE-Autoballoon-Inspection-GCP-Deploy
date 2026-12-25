@@ -1,7 +1,7 @@
-﻿# Build AutoBalloon.exe (Windows)
+﻿# Build AutoBalloon Windows installer (Next / Next / Finish) and desktop shortcut
 # Requires: Rust, Node, VS Build Tools (C++), WebView2 Runtime
 param(
-  [string]$ApiUrl = "http://100.51.165.76:9686"
+  [string]$ApiUrl = "http://100.51.165.76:19686"
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,28 +24,21 @@ $env:CARGO_TARGET_DIR = Join-Path $Root "src-tauri\target"
 
 Set-Location $Root
 
-# Desktop EXE talks to the deployed production API (customer machines run no local backend).
-# Never inherit VITE_TABLET_CLIENT from a previous tablet/APK build in this shell.
 Write-Host "VITE_API_URL = $ApiUrl"
 Write-Host "VITE_TABLET_CLIENT = (unset — full AutoBalloon installer)"
 $env:VITE_API_URL = $ApiUrl.TrimEnd("/")
 Remove-Item Env:VITE_TABLET_CLIENT -ErrorAction SilentlyContinue
-npx tauri build --no-bundle
+npx tauri build
 
-$exe = Join-Path $env:CARGO_TARGET_DIR "release\autoballoon.exe"
+$bundleDir = Join-Path $env:CARGO_TARGET_DIR "release\bundle\nsis"
+$setup = Get-ChildItem $bundleDir -Filter "*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $setup) {
+  Write-Error "NSIS installer was not created in $bundleDir"
+}
+
 $outDir = Join-Path $Root "dist-desktop"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-$dest = Join-Path $outDir "AutoBalloon.exe"
-try {
-  Copy-Item $exe $dest -Force
-  Write-Host "Built: $dest"
-} catch {
-  $alt = Join-Path $outDir "AutoBalloon.new.exe"
-  Copy-Item $exe $alt -Force
-  Write-Host ""
-  Write-Host "Built: $exe" -ForegroundColor Green
-  Write-Host "Could not overwrite $dest (app is running)." -ForegroundColor Yellow
-  Write-Host "Saved as: $alt" -ForegroundColor Yellow
-  Write-Host "Close AutoBalloon, then run:" -ForegroundColor Yellow
-  Write-Host "  Copy-Item '$alt' '$dest' -Force" -ForegroundColor Cyan
-}
+Get-ChildItem $outDir -File | Remove-Item -Force
+$dest = Join-Path $outDir "AutoBalloon-Setup.exe"
+Copy-Item $setup.FullName $dest -Force
+Write-Host "Built installer: $dest"

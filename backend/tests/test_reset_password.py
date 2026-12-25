@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app.core import database as dbmod
 from app.core.security import hash_password, verify_password
 from app.services import auth_service, customer_service, license_json, license_service, local_store
+from app.services.device_id import device_ids_match, stored_device_id
 from app.services.hostname import hostnames_match
 
 
@@ -71,6 +72,15 @@ class ResetPasswordTests(unittest.TestCase):
     def test_full_hostname_matches_old_truncated_name(self):
         self.assertTrue(hostnames_match("DESKTOP-RESET", "DESKTOP-RESET-LONG"))
         self.assertFalse(hostnames_match("DESKTOP-RESET", "OTHER-PC"))
+
+    def test_device_id_matches_without_dev_prefix(self):
+        self.assertTrue(device_ids_match("DEV-RESET-1", "RESET-1"))
+        self.assertEqual(stored_device_id("RESET-1"), "DEV-RESET-1")
+        license_service.verify_device_for_login(
+            self.customer["customer_id"],
+            "RESET-1",
+            "DESKTOP-RESET",
+        )
 
     def test_admin_reset_sets_temporary_password(self):
         result = auth_service.admin_reset_password(self.user_id, "temppass")
