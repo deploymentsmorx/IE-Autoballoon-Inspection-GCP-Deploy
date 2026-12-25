@@ -123,13 +123,15 @@ def ensure_commercial_schema() -> None:
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS require_device_approval BOOLEAN DEFAULT TRUE",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS product_code VARCHAR(64) DEFAULT 'autoballoon'",
         "UPDATE customers SET product_code = 'autoballoon' WHERE product_code IS NULL OR product_code = ''",
-        "ALTER TABLE installations ADD COLUMN IF NOT EXISTS hostname VARCHAR(255)",
+        "ALTER TABLE installations ADD COLUMN IF NOT EXISTS hostname TEXT",
+        "ALTER TABLE installations ALTER COLUMN hostname TYPE TEXT",
+        "ALTER TABLE approved_devices ALTER COLUMN hostname TYPE TEXT",
         """
         CREATE TABLE IF NOT EXISTS approved_devices (
             id VARCHAR(64) PRIMARY KEY,
             customer_id VARCHAR(64) NOT NULL REFERENCES customers(customer_id),
             device_id VARCHAR(255) NOT NULL,
-            hostname VARCHAR(255) NOT NULL,
+            hostname TEXT NOT NULL,
             status VARCHAR(32) DEFAULT 'Pending',
             created_at TIMESTAMPTZ DEFAULT NOW(),
             activated_at TIMESTAMPTZ,

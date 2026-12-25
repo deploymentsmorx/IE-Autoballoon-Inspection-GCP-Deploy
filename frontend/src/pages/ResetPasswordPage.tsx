@@ -65,7 +65,7 @@ export default function ResetPasswordPage() {
         username: username.trim(),
         new_password: next,
         license_key: licenseKey.trim(),
-        install_password: installPassword,
+        install_password: desktop ? "" : installPassword,
         ...(desktop && deviceId
           ? { device_id: deviceId.trim().toUpperCase(), hostname: hostname.trim() }
           : {}),
@@ -88,7 +88,7 @@ export default function ResetPasswordPage() {
         <h1>Reset password</h1>
         <p className="muted">
           {desktop
-            ? "Enter the account, license, and install password for this activated PC, then set a new password."
+            ? "Enter the email for this activated PC, then set a new password."
             : "Enter the account, license, and install password, then set a new password. Super Admin can also reset it."}
         </p>
         <p className="muted" style={{ fontSize: "0.85rem" }}>
@@ -96,39 +96,48 @@ export default function ResetPasswordPage() {
         </p>
         <form onSubmit={onSubmit}>
           <div className="field">
-            <label>Email or username</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
-          </div>
-          <div className="field">
-            <label>License key</label>
+            <label>Email</label>
             <input
-              value={licenseKey}
-              onChange={(e) => setLicenseKey(e.target.value)}
-              placeholder="AB-2026-001"
-              autoComplete="off"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
               required
             />
           </div>
-          <div className="field">
-            <label>Install password</label>
-            <input
-              type={show ? "text" : "password"}
-              value={installPassword}
-              onChange={(e) => setInstallPassword(e.target.value)}
-              placeholder="Provided by SmorX admin"
-              autoComplete="off"
-              required
-            />
-          </div>
+          {!desktop && (
+            <>
+              <div className="field">
+                <label>License key</label>
+                <input
+                  value={licenseKey}
+                  onChange={(e) => setLicenseKey(e.target.value)}
+                  placeholder="AB-2026-001"
+                  autoComplete="off"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>Install password</label>
+                <input
+                  type={show ? "text" : "password"}
+                  value={installPassword}
+                  onChange={(e) => setInstallPassword(e.target.value)}
+                  placeholder="Provided by SmorX admin"
+                  autoComplete="off"
+                  required
+                />
+              </div>
+            </>
+          )}
           {desktop && (
             <>
               <div className="field">
                 <label>Device ID (this PC)</label>
-                <input value={deviceId || "Detecting…"} readOnly disabled />
+                <input value={deviceId || "Detecting…"} readOnly disabled title={deviceId} />
               </div>
               <div className="field">
                 <label>Host name (this PC)</label>
-                <input value={hostname || "Detecting…"} readOnly disabled />
+                <input value={hostname || "Detecting…"} readOnly disabled title={hostname} />
               </div>
             </>
           )}

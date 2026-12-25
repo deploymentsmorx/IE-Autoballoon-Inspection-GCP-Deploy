@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -20,7 +20,7 @@ class Installation(Base):
         String(64), ForeignKey("customers.customer_id"), nullable=False
     )
     device_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    hostname: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    hostname: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="Active")
     activated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

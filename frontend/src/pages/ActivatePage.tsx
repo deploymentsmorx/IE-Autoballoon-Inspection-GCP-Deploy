@@ -164,7 +164,7 @@ export default function ActivatePage() {
               </div>
               <div className="field">
                 <label>Host name (auto-detected, cannot be edited)</label>
-                <input value={hostname || "Detecting…"} readOnly disabled />
+                <input value={hostname || "Detecting…"} readOnly disabled title={hostname} />
               </div>
             </>
           ) : (

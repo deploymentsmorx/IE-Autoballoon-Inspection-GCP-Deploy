@@ -446,8 +446,8 @@ export const api = {
   forgotPassword: (body: {
     username: string;
     new_password: string;
-    license_key: string;
-    install_password: string;
+    license_key?: string;
+    install_password?: string;
     device_id?: string;
     hostname?: string;
     product_code?: string;

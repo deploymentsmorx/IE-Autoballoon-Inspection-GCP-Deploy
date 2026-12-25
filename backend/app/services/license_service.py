@@ -14,6 +14,7 @@ from app.core.security import create_token, verify_password
 from app.models import ApprovedDevice, Customer, Installation, User
 from app.services import auth_service, license_json
 from app.services.customer_service import _normalize_product
+from app.services.hostname import fuller_hostname, hostnames_match
 
 
 def _pg() -> bool:
@@ -80,7 +81,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
             )
             if approved is None or approved.status != "Active":
                 return {"activated": False}
-            if inst.hostname.strip().lower() != approved.hostname.strip().lower():
+            if not hostnames_match(inst.hostname, approved.hostname):
                 return {"activated": False}
         return {
             "activated": True,
@@ -116,11 +117,15 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
                 status_code=403,
                 detail="No active installation registered for this account — activate on this device first",
             )
-        if inst.device_id != device_id or inst.hostname.strip().lower() != hostname.lower():
+        if inst.device_id != device_id or not hostnames_match(inst.hostname, hostname):
             raise HTTPException(
                 status_code=403,
                 detail="This device does not match the registered installation for this account",
             )
+        updated = fuller_hostname(inst.hostname, hostname)
+        if updated and updated != (inst.hostname or ""):
+            inst.hostname = updated
+            db.commit()
 
 
 def verify_forgot_password(
@@ -135,8 +140,11 @@ def verify_forgot_password(
     """Confirm a forgotten-password reset with license + install password, and device on EXE."""
     product_code = _normalize_product(product_code)
     license_key = (license_key or "").strip()
-    if not license_key:
+    desktop_reset = bool((device_id or "").strip())
+    if not license_key and not desktop_reset:
         raise HTTPException(status_code=400, detail="License key is required")
+    if desktop_reset and not (hostname or "").strip():
+        raise HTTPException(status_code=400, detail="Host name is required to reset password on this PC")
     if user.get("role") == "super_admin":
         raise HTTPException(
             status_code=403,
@@ -159,13 +167,16 @@ def verify_forgot_password(
         customer = next((c for c in db.get("customers", []) if c.get("customer_id") == customer_id), None)
         if customer is None or customer.get("status") != "Active":
             raise HTTPException(status_code=403, detail="Customer license is inactive")
-        if (customer.get("license_key") or "").strip() != license_key:
+        stored_key = (customer.get("license_key") or "").strip()
+        if license_key and stored_key != license_key:
             raise HTTPException(status_code=403, detail="License key does not match this account")
+        if not license_key and not desktop_reset:
+            raise HTTPException(status_code=400, detail="License key is required")
         cust_product = customer.get("product_code") or "autoballoon"
         if cust_product != product_code:
             raise HTTPException(status_code=403, detail="This license is not for this product")
         hashed = customer.get("install_password_hash")
-        if hashed and (not install_password or not verify_password(install_password, hashed)):
+        if hashed and not desktop_reset and (not install_password or not verify_password(install_password, hashed)):
             raise HTTPException(status_code=403, detail="Invalid install password")
         if device_id:
             license_json.verify_device_for_login(customer_id, device_id, hostname or "")
@@ -175,12 +186,15 @@ def verify_forgot_password(
         customer = db.get(Customer, customer_id)
         if customer is None or customer.status != "Active":
             raise HTTPException(status_code=403, detail="Customer license is inactive")
-        if (customer.license_key or "").strip() != license_key:
+        stored_key = (customer.license_key or "").strip()
+        if license_key and stored_key != license_key:
             raise HTTPException(status_code=403, detail="License key does not match this account")
+        if not license_key and not desktop_reset:
+            raise HTTPException(status_code=400, detail="License key is required")
         cust_product = getattr(customer, "product_code", None) or "autoballoon"
         if cust_product != product_code:
             raise HTTPException(status_code=403, detail="This license is not for this product")
-        if customer.install_password_hash:
+        if customer.install_password_hash and not desktop_reset:
             if not install_password or not verify_password(install_password, customer.install_password_hash):
                 raise HTTPException(status_code=403, detail="Invalid install password")
     if device_id:
@@ -307,7 +321,7 @@ def activate_installation(
                     status_code=403,
                     detail="Device not approved — contact SmorX admin",
                 )
-            if approved.hostname.strip().lower() != hostname.lower():
+            if not hostnames_match(approved.hostname, hostname):
                 raise HTTPException(status_code=403, detail="Hostname does not match admin record")
             if approved.status == "Revoked":
                 raise HTTPException(status_code=403, detail="Device approval revoked")
@@ -361,6 +375,7 @@ def activate_installation(
             if approved is not None:
                 approved.status = "Active"
                 approved.activated_at = now
+                approved.hostname = fuller_hostname(approved.hostname, hostname)
 
         db_user = db.get(User, user["id"])
         if db_user is not None:

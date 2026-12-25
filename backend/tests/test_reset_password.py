@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app.core import database as dbmod
 from app.core.security import hash_password, verify_password
 from app.services import auth_service, customer_service, license_json, license_service, local_store
+from app.services.hostname import hostnames_match
 
 
 class ResetPasswordTests(unittest.TestCase):
@@ -67,6 +68,10 @@ class ResetPasswordTests(unittest.TestCase):
         dbmod.SessionLocal = self.original_session
         self.tmp.cleanup()
 
+    def test_full_hostname_matches_old_truncated_name(self):
+        self.assertTrue(hostnames_match("DESKTOP-RESET", "DESKTOP-RESET-LONG"))
+        self.assertFalse(hostnames_match("DESKTOP-RESET", "OTHER-PC"))
+
     def test_admin_reset_sets_temporary_password(self):
         result = auth_service.admin_reset_password(self.user_id, "temppass")
         self.assertTrue(result["ok"])
@@ -90,6 +95,15 @@ class ResetPasswordTests(unittest.TestCase):
         self.assertTrue(verify_password("newpass12", updated["password_hash"]))
         self.assertFalse(updated["must_change_password"])
 
+        license_service.verify_forgot_password(
+            user=user,
+            license_key="",
+            install_password="",
+            product_code="autoballoon",
+            device_id="DEV-RESET-1",
+            hostname="DESKTOP-RESET",
+        )
+
         with self.assertRaises(HTTPException):
             license_service.verify_forgot_password(
                 user=user,
@@ -98,6 +112,14 @@ class ResetPasswordTests(unittest.TestCase):
                 product_code="autoballoon",
                 device_id="DEV-RESET-1",
                 hostname="DESKTOP-RESET",
+            )
+
+        with self.assertRaises(HTTPException):
+            license_service.verify_forgot_password(
+                user=user,
+                license_key="AB-RESET-1",
+                install_password="",
+                product_code="autoballoon",
             )
 
 

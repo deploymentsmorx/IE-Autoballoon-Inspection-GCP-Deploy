@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.core.security import create_token, hash_password, verify_password
 from app.services import local_store
+from app.services.hostname import fuller_hostname, hostnames_match
 
 VALID_PRODUCTS = frozenset({"autoballoon", "costsheet"})
 
@@ -298,7 +299,7 @@ def device_status(device_id: str, product_code: str = "autoballoon") -> dict:
         )
         if approved is None or approved.get("status") != "Active":
             return {"activated": False}
-        if (inst.get("hostname") or "").strip().lower() != (approved.get("hostname") or "").strip().lower():
+        if not hostnames_match(inst.get("hostname"), approved.get("hostname")):
             return {"activated": False}
     return {
         "activated": True,
@@ -326,11 +327,15 @@ def verify_device_for_login(customer_id: str, device_id: str, hostname: str) -> 
             status_code=403,
             detail="No active installation registered for this account — activate on this device first",
         )
-    if inst.get("device_id") != device_id or (inst.get("hostname") or "").strip().lower() != hostname.lower():
+    if inst.get("device_id") != device_id or not hostnames_match(inst.get("hostname"), hostname):
         raise HTTPException(
             status_code=403,
             detail="This device does not match the registered installation for this account",
         )
+    updated = fuller_hostname(inst.get("hostname"), hostname)
+    if updated and updated != (inst.get("hostname") or ""):
+        inst["hostname"] = updated
+        local_store.save(db)
 
 
 def verify_user_product(user: dict, product_code: str, required_permission: str = "read") -> dict:
@@ -431,7 +436,7 @@ def activate_installation(
         )
         if approved is None:
             raise HTTPException(status_code=403, detail="Device not approved — contact SmorX admin")
-        if (approved.get("hostname") or "").strip().lower() != hostname.lower():
+        if not hostnames_match(approved.get("hostname"), hostname):
             raise HTTPException(status_code=403, detail="Hostname does not match admin record")
         if approved.get("status") == "Revoked":
             raise HTTPException(status_code=403, detail="Device approval revoked")
@@ -486,6 +491,7 @@ def activate_installation(
         if approved is not None:
             approved["status"] = "Active"
             approved["activated_at"] = now
+            approved["hostname"] = fuller_hostname(approved.get("hostname"), hostname)
     db_user = next((u for u in db["users"] if u.get("id") == user["id"]), None)
     if db_user is not None and not db_user.get("customer_id"):
         db_user["customer_id"] = customer["customer_id"]

@@ -39,7 +39,7 @@ class AdminResetPasswordRequest(BaseModel):
 class ForgotPasswordRequest(BaseModel):
     username: str
     new_password: str = Field(min_length=8)
-    license_key: str
+    license_key: str = ""
     install_password: str = ""
     device_id: str | None = None
     hostname: str | None = None

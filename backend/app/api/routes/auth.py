@@ -86,10 +86,10 @@ def change_password(body: ChangePasswordRequest, user: dict = Depends(current_us
 
 @router.post("/api/auth/forgot-password")
 def forgot_password(body: ForgotPasswordRequest):
-    """EXE / web reset when the engineer forgot the password. License + install password required."""
+    """EXE reset uses email + this PC. Web reset still uses license + install password."""
     user = auth_service.find_user_by_login(body.username)
     if not user:
-        raise HTTPException(status_code=401, detail="Could not reset password. Check the account, license, and install password.")
+        raise HTTPException(status_code=401, detail="Could not reset password. Check the email or username.")
     try:
         license_service.verify_forgot_password(
             user=user,

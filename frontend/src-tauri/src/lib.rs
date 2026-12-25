@@ -8,11 +8,45 @@ struct DeviceInfo {
   hostname: String,
 }
 
+fn detect_hostname() -> String {
+  #[cfg(windows)]
+  {
+    if let Some(name) = windows_dns_hostname() {
+      if !name.trim().is_empty() {
+        return name;
+      }
+    }
+  }
+  std::env::var("COMPUTERNAME")
+    .or_else(|_| std::env::var("HOSTNAME"))
+    .unwrap_or_else(|_| "unknown-host".into())
+}
+
+#[cfg(windows)]
+fn windows_dns_hostname() -> Option<String> {
+  const COMPUTER_NAME_DNS_HOSTNAME: i32 = 1;
+  #[link(name = "kernel32")]
+  extern "system" {
+    fn GetComputerNameExW(name_type: i32, buffer: *mut u16, size: *mut u32) -> i32;
+  }
+  unsafe {
+    let mut size: u32 = 0;
+    GetComputerNameExW(COMPUTER_NAME_DNS_HOSTNAME, std::ptr::null_mut(), &mut size);
+    if size == 0 {
+      return None;
+    }
+    let mut buf = vec![0u16; size as usize];
+    if GetComputerNameExW(COMPUTER_NAME_DNS_HOSTNAME, buf.as_mut_ptr(), &mut size) == 0 {
+      return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]).trim().to_string())
+  }
+}
+
 #[tauri::command]
 fn get_device_info() -> DeviceInfo {
-  let hostname = std::env::var("COMPUTERNAME")
-    .or_else(|_| std::env::var("HOSTNAME"))
-    .unwrap_or_else(|_| "unknown-host".into());
+  let hostname = detect_hostname();
 
   let machine = read_windows_machine_guid().unwrap_or_else(|| {
     format!(
